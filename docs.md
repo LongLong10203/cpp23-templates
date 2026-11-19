@@ -1,74 +1,567 @@
-# Quick reference
+# Documentation
 
-Include the header you need, for example `#include "fenwick_tree.hpp"`.
-Compile from the repository root:
+## Setup
+
+Include the headers you need, then compile with C++23 from the repository root:
+
+```cpp
+#include "segment_tree.hpp"
+#include <iostream>
+
+int main() {
+    // ...
+}
+```
 
 ```sh
 clang++ -std=c++23 -O2 -I. main.cpp -o main
 ```
 
-All indices are zero-based. Ranges `[l, r]` include both endpoints.
-The snippets below go inside your program.
+If `main.cpp` lives elsewhere, point `-I` at this folder. While debugging, add
+sanitizers to catch out-of-bounds access and overflow:
+
+```sh
+clang++ -std=c++23 -g -fsanitize=address,undefined -I. main.cpp -o main
+```
+
+## Conventions
+
+- All indices are zero-based. A range `[l, r]` includes both endpoints and is
+  written with the C++23 subscript `x[l, r]`.
+- Ranges are checked. `l > r` throws `std::invalid_argument`; an index outside
+  the container throws `std::out_of_range`. An uncaught exception stops the
+  program and prints the message, so indexing bugs show up immediately.
+- On a non-const `fenwick_tree`, `range_fenwick_tree`, `segment_tree` or
+  `lazy_segment_tree`, `tree[i]` returns a small proxy object that applies
+  writes such as `tree[i] = v`. Read values into `T` (`long long x = tree[i];`),
+  not `auto`: `auto x = tree[i]` keeps the proxy, so `x` follows later changes
+  and writing to `x` changes the tree. Printing `std::cout << tree[i]` works for
+  built-in types; for `mint`, read into a variable first.
+
+## Contents
+
+| Header | Type | Use it for |
+|---|---|---|
+| `disjoint_set_union.hpp` | `disjoint_set_union<T>` | Merging sets, connectivity, Kruskal |
+| `prefix_sum.hpp` | `prefix_sum<T>` | Range sums on data that never changes |
+| `fenwick_tree.hpp` | `fenwick_tree<T>` | Point add or set, range sum |
+| `range_fenwick_tree.hpp` | `range_fenwick_tree<T>` | Range add, range sum |
+| `segment_tree.hpp` | `segment_tree<T, f>` | Point set, range query for any associative `f` (min, max, gcd, custom nodes) |
+| `lazy_segment_tree.hpp` | `lazy_segment_tree<T, f>`, `lazy_segment_tree<T, f, U, apply, compose>` | Range assign with just `T` and `f`; other range updates (add, affine, ...) with `apply` and `compose`; range query |
+| `modint.hpp` | `modint<M>`, `mint` | Arithmetic modulo `M` |
+| `convolution.hpp` | `convolution` | Multiplying polynomials (FFT or NTT) |
 
 ## disjoint_set_union.hpp
 
+Union-find with union by size and path compression. Keys are vertices `0` to
+`n - 1`, or any hashable value such as strings, pairs and tuples.
+
+**Create**
+
 ```cpp
-disjoint_set_union<> dsu(5); // Vertices 0 to 4.
-dsu.join(0, 1);
-bool connected = dsu.same(0, 1); // true
-int count = dsu.size(0);        // 2
-auto groups = dsu.groups();
+disjoint_set_union<> dsu(n);                   // Vertices 0 to n - 1 (signed integer T only).
+disjoint_set_union<std::string> names;         // Empty; keys are added on first use.
+disjoint_set_union<std::pair<int, int>> cells; // Pairs, tuples and arrays work as keys.
 ```
 
+**Operations** (amortized nearly constant time)
+
+| Expression | Result |
+|---|---|
+| `dsu.join(a, b)` | Merges the sets of `a` and `b`; returns `true` if they were separate |
+| `dsu.same(a, b)` | Whether `a` and `b` are in the same set |
+| `dsu.find(a)` | Representative key of `a`'s set |
+| `dsu.size(a)` | Number of keys in `a`'s set |
+| `dsu.comps` | Number of sets |
+| `dsu.size()` | Number of keys seen so far |
+| `dsu.groups()` | Every set, as `std::vector<std::vector<T>>` |
+
+**Example**
+
+```cpp
+disjoint_set_union<> dsu(5);
+dsu.join(0, 1);
+dsu.join(3, 4);
+bool connected = dsu.same(0, 1); // true
+int count = dsu.size(0);         // 2
+int components = dsu.comps;      // 3: {0, 1}, {2}, {3, 4}
+
+disjoint_set_union<std::pair<int, int>> grid;
+grid.join({0, 0}, {0, 1});
+bool linked = grid.same({0, 1}, {0, 0}); // true
+```
+
+Kruskal's minimum spanning tree uses the return value of `join`:
+
+```cpp
+std::vector<std::tuple<long long, int, int>> edges; // {weight, u, v}
+std::ranges::sort(edges);
+disjoint_set_union<> dsu(n);
+long long total = 0;
+for (auto [w, u, v] : edges) {
+    if (dsu.join(u, v)) total += w;
+}
+```
+
+**Notes**
+
+- Every operation accepts a key it has not seen and adds it as a new
+  one-element set, which also increases `comps`.
+- With `dsu(n)`, keys outside `0` to `n - 1` still work but go through a hash
+  map, so dense ids are faster.
+- `find`, `same` and `size(a)` are not `const`, because they compress paths.
+- The representative returned by `find` can change after a `join`.
+
 ## prefix_sum.hpp
+
+Range sums in O(1) after an O(n) build. The object is a `std::vector<T>` of
+inclusive prefix sums.
+
+**Create**
+
+```cpp
+std::vector<int> a{2, 4, 6};
+prefix_sum<long long> sums(a);        // Sums as long long.
+prefix_sum deduced(a);                // Deduces prefix_sum<int> from a.
+prefix_sum<long long> listed{2, 4, 6};
+```
+
+Any input range works, for example `prefix_sum<long long> p(a | std::views::reverse)`.
+
+**Operations**
+
+| Expression | Result | Time |
+|---|---|---|
+| `sums[l, r]` | `a[l] + ... + a[r]` | O(1) |
+| `sums[i]` | `a[0] + ... + a[i]` | O(1) |
+| `sums.back()` | Sum of all elements | O(1) |
+| `sums.size()` | Number of elements | O(1) |
+
+**Example**
 
 ```cpp
 prefix_sum<long long> sums{2, 4, 6};
 long long total = sums[1, 2]; // 10
-long long prefix = sums[2];  // 12
+long long prefix = sums[2];   // 12
 ```
 
-For fixed data; rebuild when values change.
+**Notes**
+
+- A deduced `prefix_sum` uses the input's element type. Write
+  `prefix_sum<long long>` when totals can overflow `int`.
+- The data is fixed. Rebuild after changes, or use `fenwick_tree`.
+- `T` needs `+=` and `-`, so `prefix_sum<mint>` works.
 
 ## fenwick_tree.hpp
 
+Point updates and range sums, each in O(log n).
+
+**Create**
+
+```cpp
+fenwick_tree<long long> zeros(n);       // n zeros.
+fenwick_tree<long long> listed{1, 2, 3};
+fenwick_tree<long long> from_range(a);  // Any forward range, built in O(n).
+```
+
+**Operations**
+
+| Expression | Result | Time |
+|---|---|---|
+| `tree[l, r]` | `a[l] + ... + a[r]` | O(log n) |
+| `tree[i] += k`, `tree[i] -= k` | Adds to or subtracts from `a[i]` | O(log n) |
+| `++tree[i]`, `tree[i]--` | Adds 1 or subtracts 1 | O(log n) |
+| `tree[i] = v` | Sets `a[i]` | O(log n) |
+| `T x = tree[i]` | Reads `a[i]` | O(log n) |
+| `tree.size()` | Number of elements | O(1) |
+
+**Example**
+
 ```cpp
 fenwick_tree<long long> tree{1, 2, 3};
-tree[1] += 5;
-tree[0] = 4;
+tree[1] += 5;                 // {1, 7, 3}
+tree[0] = 4;                  // {4, 7, 3}
 long long total = tree[0, 2]; // 14
 ```
 
+Counting inversions of a permutation `p` of `0` to `n - 1`:
+
+```cpp
+fenwick_tree<int> seen(n);
+long long inversions = 0;
+for (int x : p) {
+    if (x + 1 < n) inversions += seen[x + 1, n - 1];
+    ++seen[x];
+}
+```
+
+**Notes**
+
+- `T` needs `+`, `-` and unary `-`, so `fenwick_tree<mint>` works. For min, max
+  or other operations without subtraction, use `segment_tree`.
+- The class derives from `std::vector<T>`, but its elements are internal tree
+  nodes. Do not iterate over it or call `push_back`, `resize` and similar.
+
 ## range_fenwick_tree.hpp
+
+Range additions and range sums, each in O(log n).
+
+**Create**
+
+```cpp
+range_fenwick_tree<long long> zeros(n);
+range_fenwick_tree<long long> listed{1, 2, 3};
+range_fenwick_tree<long long> from_range(a);
+```
+
+**Operations**
+
+| Expression | Result | Time |
+|---|---|---|
+| `tree[l, r] += k`, `tree[l, r] -= k` | Adds `k` to or subtracts `k` from every element in `[l, r]` | O(log n) |
+| `++tree[l, r]`, `tree[l, r]--` | Adds 1 or subtracts 1 across `[l, r]` | O(log n) |
+| `T s = tree[l, r]` | `a[l] + ... + a[r]` | O(log n) |
+| `tree[i] += k`, `T x = tree[i]` | Single-element versions | O(log n) |
+| `tree[i] = v` | Sets `a[i]` | O(log n) |
+
+**Example**
 
 ```cpp
 range_fenwick_tree<long long> tree{1, 2, 3};
-tree[0, 2] += 5;             // Add to every element in the range.
-tree[0] = 4;                // Assignment is for single elements.
+tree[0, 2] += 5;              // {6, 7, 8}
+tree[0] = 4;                  // {4, 7, 8}
 long long total = tree[0, 2]; // 19
+long long middle = tree[1];   // 7
 ```
 
-For both Fenwick trees, read sums into `T` (such as `long long`), not `auto`.
+**Notes**
+
+- Assignment works on single elements only. `tree[l, r] = v` with `l != r`
+  throws `std::invalid_argument`.
+- Internal values grow to about `n` times the largest element, so use
+  `long long` or `mint` even when the sums themselves fit in `int`.
+
+## segment_tree.hpp
+
+`segment_tree<T, f>` answers `f(a[l], a[l + 1], ..., a[r])` for any associative
+`f` and supports point updates. It is iterative and uses `2n` values of memory.
+
+**Create**
+
+```cpp
+std::vector<int> a{5, 1, 4, 2, 3};
+auto f = [](int x, int y) { return std::min(x, y); };
+
+segment_tree<int, f> st(a);           // Any forward range, built in O(n).
+segment_tree<int, f> listed{5, 1, 4};
+segment_tree<int, f> filled(n, 7);    // n copies of 7; the value defaults to T{}.
+segment_tree<int, [](int x, int y) { return x + y; }> sums(a); // Inline lambda.
+segment_tree<long long, std::plus<>{}> totals(a);              // Function object.
+```
+
+`f` can be a lambda, a function object or a function name. It must:
+
+- take two `T` values (by value or `const T&`) and return something convertible
+  to `T`;
+- be associative: `f(f(x, y), z) == f(x, f(y, z))`. It does not need to be
+  commutative or have an identity element; results are combined left to right;
+- not capture anything. A lambda used as a template argument cannot have
+  captures, but it can read global variables, such as a modulus read at runtime.
+
+`std::max`, `std::min` and `std::gcd` cannot be passed directly: each is a set of
+overloaded function templates, so there is no single function to use. Wrap them
+in a lambda, as with `f` above. `std::ranges::max` and `std::ranges::min` are single
+function objects and work with Apple Clang, but the standard does not promise
+this, so a lambda is the portable choice.
+
+`T` must be default constructible and copyable. A default-constructed
+`segment_tree<T, f> st;` is empty, so any index throws; give it a size or values.
+
+**Operations**
+
+| Expression | Result | Time |
+|---|---|---|
+| `st[l, r]` | `f(a[l], ..., a[r])`, folded left to right | O(log n) |
+| `T x = st[i]` | Reads `a[i]` | O(1) |
+| `st[i] = v` | Sets `a[i]` | O(log n) |
+| `st[i] += k`, `-=`, `++`, `--` | Updates `a[i]` if `T` supports the operator | O(log n) |
+| `st.size()`, `st.empty()` | Number of elements, whether it is empty | O(1) |
+
+**Example**
+
+```cpp
+std::vector<int> a{5, 1, 4, 2, 3};
+auto mn = [](int x, int y) { return std::min(x, y); };
+segment_tree<int, mn> st(a);
+int low = st[1, 3]; // 1
+st[1] = 6;          // {5, 6, 4, 2, 3}
+low = st[1, 3];     // 2
+```
+
+Custom nodes handle harder queries. Maximum subarray sum, with point updates:
+
+```cpp
+struct Node {
+    long long sum, best, prefix, suffix;
+};
+auto merge = [](const Node& l, const Node& r) {
+    return Node{l.sum + r.sum,
+                std::max({l.best, r.best, l.suffix + r.prefix}),
+                std::max(l.prefix, l.sum + r.prefix),
+                std::max(r.suffix, r.sum + l.suffix)};
+};
+auto leaf = [](long long x) { return Node{x, x, x, x}; };
+
+std::vector<long long> a{2, -5, 3, 4, -1};
+segment_tree<Node, merge> st(a | std::views::transform(leaf));
+long long best = st[0, 4].best; // 7, from 3 + 4
+st[1] = leaf(10);               // {2, 10, 3, 4, -1}
+best = st[0, 4].best;           // 19, from 2 + 10 + 3 + 4
+```
+
+**Notes**
+
+- There are no range updates. Use `lazy_segment_tree` for those, or
+  `range_fenwick_tree` for range add with range sum.
+- `st[l, r]` returns a `T` directly, so `auto` is safe there. Only `st[i]`
+  returns a proxy.
+
+## lazy_segment_tree.hpp
+
+`lazy_segment_tree` applies an update to every element in a range and answers
+`f(a[l], ..., a[r])`, both in O(log n). Updates are kept as pending tags and
+pushed down only when a query or update needs them. There are two forms:
+
+| Form | Update |
+|---|---|
+| `lazy_segment_tree<T, f>` | Sets every element in the range to a value |
+| `lazy_segment_tree<T, f, U, apply, compose>` | Any update you describe, such as add or an affine map |
+
+`T` and `f` follow the `segment_tree` rules: `f` must be associative, no
+function may capture, and `T` must be default constructible and copyable.
+
+**Range assignment: `lazy_segment_tree<T, f>`**
+
+With only `T` and `f`, `st.apply(l, r, v)` sets every element in `[l, r]` to
+`v`. The tree works out the rest from `f`: a block of `len` copies of `v`
+combines to `f(v, v, ..., v)`, which it builds by repeated doubling. Any `f`
+that works in `segment_tree` works here, including custom nodes.
+
+```cpp
+auto mn = [](int x, int y) { return std::min(x, y); };
+lazy_segment_tree<int, mn> st{5, 3, 8, 6};
+st.apply(0, 1, 9);  // {9, 9, 8, 6}
+int low = st[0, 2]; // 8
+st[3] = 1;          // {9, 9, 8, 1}
+low = st[0, 3];     // 1
+```
+
+**Other updates: `lazy_segment_tree<T, f, U, apply, compose>`**
+
+| Argument | Meaning |
+|---|---|
+| `U` | Update type, such as "add 5" |
+| `apply(x, u)` or `apply(x, u, len)` | The combined value of a range after `u` is applied to each of its elements, given the old combined value `x` and, if the third parameter is present, the range length `len` |
+| `compose(u, v)` | One update with the same effect as `u` followed by `v` |
+
+- `apply` must work from the combined value alone. Adding `u` to every element
+  raises a sum by `u * len` and a minimum by `u`. When that is not enough, store
+  more in `T`; for example, range add with a sum of squares also needs the
+  plain sum.
+- `compose(u, v)` means `u` first, then `v`: applying `u` and then `v` must give
+  the same value as applying `compose(u, v)`.
+- `U` must be copyable, and none of the functions may capture.
+
+```cpp
+auto sum = [](long long x, long long y) { return x + y; };
+auto add = [](long long x, long long u, std::size_t len) {
+    return x + u * static_cast<long long>(len);
+};
+using tree = lazy_segment_tree<long long, sum, long long, add, sum>;
+
+tree st(a);           // Any forward range, built in O(n).
+tree listed{1, 2, 3};
+tree filled(n, 0);    // n copies of 0; the value defaults to T{}.
+```
+
+Two additions combine into one by adding them, so `sum` also serves as
+`compose` here. A `using` alias keeps the long type name short. The
+two-argument form has the same constructors.
+
+**Operations** (both forms)
+
+| Expression | Result | Time |
+|---|---|---|
+| `st.apply(l, r, u)` | Applies `u` to every element in `[l, r]`; the two-argument form sets them to `u` | O(log n) |
+| `st[l, r]` | `f(a[l], ..., a[r])`, folded left to right | O(log n) |
+| `T x = st[i]` | Reads `a[i]` | O(log n) |
+| `st[i] = v` | Sets `a[i]` | O(log n) |
+| `st[i] += k`, `-=`, `++`, `--` | Updates `a[i]` if `T` supports the operator | O(log n) |
+| `st.size()`, `st.empty()` | Number of elements, whether it is empty | O(1) |
+
+**More examples**
+
+Range add, range sum:
+
+```cpp
+auto sum = [](long long x, long long y) { return x + y; };
+auto add = [](long long x, long long u, std::size_t len) {
+    return x + u * static_cast<long long>(len);
+};
+lazy_segment_tree<long long, sum, long long, add, sum> st{1, 2, 3, 4, 5};
+st.apply(1, 3, 10);         // {1, 12, 13, 14, 5}
+long long total = st[0, 4]; // 45
+st[0] = 7;                  // {7, 12, 13, 14, 5}
+long long front = st[0, 1]; // 19
+```
+
+Range add, range min. Adding `u` raises a minimum by `u` whatever the length,
+so `apply` takes two parameters. Two additions combine by adding, so the same
+lambda serves as `compose`:
+
+```cpp
+auto mn = [](long long x, long long y) { return std::min(x, y); };
+auto add = [](long long x, long long u) { return x + u; };
+lazy_segment_tree<long long, mn, long long, add, add> st{5, 3, 8, 6};
+st.apply(1, 2, 4);        // {5, 7, 12, 6}
+long long low = st[0, 3]; // 5
+```
+
+Range affine map `x -> b * x + c` with range sum modulo 998244353, where the
+order of updates matters:
+
+```cpp
+using affine = std::pair<mint, mint>; // {b, c}
+auto sum = [](mint x, mint y) { return x + y; };
+auto act = [](mint x, const affine& u, std::size_t len) {
+    return u.first * x + u.second * len;
+};
+auto compose = [](const affine& u, const affine& v) {
+    return affine{u.first * v.first, u.second * v.first + v.second};
+};
+lazy_segment_tree<mint, sum, affine, act, compose> st{1, 2, 3};
+st.apply(0, 2, {2, 1}); // {3, 5, 7}
+st.apply(1, 2, {3, 0}); // {3, 15, 21}
+mint total = st[0, 2];  // 39
+```
+
+**Notes**
+
+- The two-argument form is as fast as spelling out assignment with five
+  arguments: both took about 150 to 170 ms for 10^6 operations on 10^6 elements.
+- For range add with range sum alone, `range_fenwick_tree` is simpler and
+  faster: about 36 ms against 280 ms for the same workload.
+- Reads push pending updates down, so `st[l, r]` and `st[i]` change internal
+  storage even on a `const` tree.
+- Memory is `2 * bit_ceil(n)` values plus `bit_ceil(n)` pending updates.
+- `st[l, r]` returns a `T` directly. Only `st[i]` returns a proxy.
 
 ## modint.hpp
 
+Integers modulo `M`. `mint` is `modint<998244353>`.
+
+**Create**
+
 ```cpp
-mint a = 2;                 // Modulus 998244353.
-mint b = a.pow(10);          // 1024
-mint c = b / a;              // 512
+mint a = 5;                     // From any integer type.
+mint b = -1;                    // Negative values are reduced: 998244352.
+modint<1'000'000'007> c = 123;  // Another fixed modulus.
+mint d = mint::raw(7);          // Skips reduction; the value must be below M.
+```
+
+**Operations**
+
+| Expression | Result | Time |
+|---|---|---|
+| `+`, `-`, `*`, `+=`, `-=`, `*=` | Arithmetic modulo `M` | O(1) |
+| `/`, `/=` | Multiplies by the inverse | O(log M) |
+| `++`, `--`, unary `-`, `==`, `!=` | As for integers | O(1) |
+| `x.pow(e)` | `x` to the power `e`; a negative `e` uses the inverse | O(log e) |
+| `x.inv()` | Inverse of `x` | O(log M) |
+| `x.val()` | Value in `[0, M)` as `std::uint32_t` | O(1) |
+| `static_cast<long long>(x)` | Value as another integer type | O(1) |
+| `mint::mod()` | `M` | O(1) |
+| `std::cin >> x`, `std::cout << x` | Input and output | |
+
+Integers mix freely with `mint`: `a + 3`, `2 * a` and `a == 0` all work.
+
+**Example**
+
+```cpp
+mint a = 2;
+mint b = a.pow(10);  // 1024
+mint c = b / a;      // 512
+mint d = a.pow(-1);  // 499122177, the inverse of 2.
 auto value = c.val();
 ```
 
-Use `modint<M>` for another modulus. For a runtime modulus, call
-`modint<0>::set_mod(M)` before use. Division requires an invertible divisor.
+Binomial coefficients from factorials:
+
+```cpp
+std::vector<mint> fact(n + 1, 1);
+for (int i = 1; i <= n; ++i) fact[i] = fact[i - 1] * i;
+auto choose = [&](int m, int k) { return fact[m] / (fact[k] * fact[m - k]); };
+```
+
+**Runtime modulus**
+
+```cpp
+using rmint = modint<0>;
+rmint::set_mod(m); // 1 <= m <= 2^31; call before creating values.
+rmint x = 10;
+```
+
+All `modint<0>` values share one modulus.
+
+**Notes**
+
+- `M` must be at most 2^31. It does not have to be prime, but `/`, `inv()` and
+  negative powers need a value coprime to `M`.
+- Invalid moduli and non-invertible values are caught by `assert`, which
+  `-DNDEBUG` turns off.
 
 ## convolution.hpp
 
+Multiplies polynomials: `c[k]` is the sum of `a[i] * b[j]` over `i + j = k`.
+The result has `a.size() + b.size() - 1` elements, or none if either input is
+empty. Both versions run in O((n + m) log(n + m)).
+
 ```cpp
 std::vector<int> a{1, 2}, b{3, 4};
-auto result = convolution(a, b);            // {3, 10, 8}
-auto modular = convolution<998244353>(a, b); // Same result modulo 998244353.
+auto result = convolution(a, b);             // {3, 10, 8}
+auto modular = convolution<998244353>(a, b); // {3, 10, 8}, computed modulo 998244353.
 ```
 
-Ordinary FFT can lose precision for large coefficients. The modular overload
-requires a prime modulus; the padded power-of-two result length must divide `MOD - 1`.
+A common use is counting pair sums. If `count_a[v]` and `count_b[v]` count how
+often `v` appears in two lists, then `convolution(count_a, count_b)[s]` is the
+number of pairs that add up to `s`.
+
+**FFT version: `convolution(a, b)`**
+
+- Takes `std::vector<T>` for any integer or floating-point `T` (not `bool`) and
+  returns `std::vector<T>`. Integer results are rounded.
+- If an integer result does not fit in `T`, it throws `std::overflow_error`.
+  Convert the inputs to `long long` when results can exceed `int`.
+- On Apple Silicon `long double` has the same precision as `double`. Integer
+  results are exact while every result coefficient stays below about 10^14
+  (tested exact up to 3 * 10^14, wrong from 10^15). Above that, use the NTT
+  version.
+
+**NTT version: `convolution<MOD>(a, b)`**
+
+- Takes integer inputs, reduces them modulo `MOD` (negatives are fine) and
+  returns values in `[0, MOD)`. The element type is `T` if `T` can hold
+  `MOD - 1`, otherwise `std::uint32_t`.
+- `MOD` must be prime, which is checked at compile time.
+- `MOD - 1` must be divisible by the result length rounded up to a power of
+  two; otherwise it throws `std::length_error`. With 998244353 = 119 * 2^23 + 1,
+  results can have up to 2^23 = 8,388,608 elements. Other suitable primes are
+  167772161 (2^25), 469762049 (2^26) and 754974721 (2^24).
+- For `std::vector<mint>`, convert to integers first:
+
+```cpp
+auto values = [](const std::vector<mint>& v) {
+    return v | std::views::transform(&mint::val) | std::ranges::to<std::vector>();
+};
+std::vector<mint> c(std::from_range, convolution<998244353>(values(p), values(q)));
+```
