@@ -14,7 +14,7 @@
 #include <vector>
 
 template <std::equality_comparable T = int>
-struct disjoint_set_union : std::vector<int> {
+struct disjoint_set_union {
     struct hasher {
         static std::uint64_t mix(std::uint64_t x) {
             static const std::uint64_t seed =
@@ -41,47 +41,27 @@ struct disjoint_set_union : std::vector<int> {
         }
     };
 
-    int dense = 0, comps = 0;
-    std::vector<T> ids;
-    std::unordered_map<T, int, hasher> pos;
-    using std::vector<int>::size;
+    int comps = 0;
 
     disjoint_set_union() = default;
 
     disjoint_set_union(int n) requires std::signed_integral<T>
-        : std::vector<int>(n, -1), dense(n), comps(n), ids(n) {
+        : comps(n), dense(n), parent(n, -1), ids(n) {
         std::ranges::iota(ids, 0);
-    }
-
-    int index(const T& x) {
-        if constexpr (std::signed_integral<T>) {
-            if (x >= 0 && x < dense) return x;
-        }
-        auto [it, added] = pos.try_emplace(x, size());
-        if (added) {
-            push_back(-1);
-            ids.push_back(x);
-            comps++;
-        }
-        return it->second;
-    }
-
-    int root(int v) {
-        if ((*this)[v] < 0) return v;
-        return (*this)[v] = root((*this)[v]);
     }
 
     T find(const T& x) { return ids[root(index(x))]; }
     bool same(const T& a, const T& b) { return root(index(a)) == root(index(b)); }
-    int size(const T& x) { return -(*this)[root(index(x))]; }
+    int size(const T& x) { return -parent[root(index(x))]; }
+    std::size_t size() const noexcept { return parent.size(); }
 
     bool join(const T& a, const T& b) {
         int u = root(index(a));
         int v = root(index(b));
         if (u == v) return false;
-        if ((*this)[u] > (*this)[v]) std::swap(u, v);
-        (*this)[u] += (*this)[v];
-        (*this)[v] = u;
+        if (parent[u] > parent[v]) std::swap(u, v);
+        parent[u] += parent[v];
+        parent[v] = u;
         comps--;
         return true;
     }
@@ -93,6 +73,30 @@ struct disjoint_set_union : std::vector<int> {
         }
         std::erase_if(g, std::ranges::empty);
         return g;
+    }
+
+private:
+    int dense = 0;
+    std::vector<int> parent;
+    std::vector<T> ids;
+    std::unordered_map<T, int, hasher> pos;
+
+    int index(const T& x) {
+        if constexpr (std::signed_integral<T>) {
+            if (x >= 0 && x < dense) return x;
+        }
+        auto [it, added] = pos.try_emplace(x, size());
+        if (added) {
+            parent.push_back(-1);
+            ids.push_back(x);
+            comps++;
+        }
+        return it->second;
+    }
+
+    int root(int v) {
+        if (parent[v] < 0) return v;
+        return parent[v] = root(parent[v]);
     }
 };
 

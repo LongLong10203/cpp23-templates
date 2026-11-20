@@ -251,7 +251,7 @@ fenwick_tree<long long> from_range(a);  // Any forward range, built in O(n).
 | `++tree[i]`, `tree[i]--` | Adds 1 or subtracts 1 | O(log n) |
 | `tree[i] = v` | Sets `a[i]` | O(log n) |
 | `T x = tree[i]` | Reads `a[i]` | O(log n) |
-| `tree.size()` | Number of elements | O(1) |
+| `tree.size()`, `tree.empty()` | Number of elements, whether it is empty | O(1) |
 
 **Example**
 
@@ -277,8 +277,8 @@ for (int x : p) {
 
 - `T` needs `+`, `-` and unary `-`, so `fenwick_tree<mint>` works. For min, max
   or other operations without subtraction, use `segment_tree`.
-- The class derives from `std::vector<T>`, but its elements are internal tree
-  nodes. Do not iterate over it or call `push_back`, `resize` and similar.
+- The tree is not a range, so it cannot be iterated or passed where a range is
+  expected. Read single values with `tree[i]`.
 
 ## range_fenwick_tree.hpp
 
@@ -301,6 +301,7 @@ range_fenwick_tree<long long> from_range(a);
 | `T s = tree[l, r]` | `a[l] + ... + a[r]` | O(log n) |
 | `tree[i] += k`, `T x = tree[i]` | Single-element versions | O(log n) |
 | `tree[i] = v` | Sets `a[i]` | O(log n) |
+| `tree.size()`, `tree.empty()` | Number of elements, whether it is empty | O(1) |
 
 **Example**
 
