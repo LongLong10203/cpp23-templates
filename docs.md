@@ -44,6 +44,7 @@ clang++ -std=c++23 -g -fsanitize=address,undefined -I. main.cpp -o main
 |---|---|---|
 | `disjoint_set_union.hpp` | `disjoint_set_union<T>` | Merging sets, connectivity, Kruskal |
 | `prefix_sum.hpp` | `prefix_sum<T>` | Range sums on data that never changes |
+| `prefix_sum_2d.hpp` | `prefix_sum_2d<T>` | Rectangle sums on a grid that never changes |
 | `fenwick_tree.hpp` | `fenwick_tree<T>` | Point add or set, range sum |
 | `range_fenwick_tree.hpp` | `range_fenwick_tree<T>` | Range add, range sum |
 | `segment_tree.hpp` | `segment_tree<T, f>` | Point set, range query for any associative `f` (min, max, gcd, custom nodes) |
@@ -151,6 +152,83 @@ long long prefix = sums[2];   // 12
   `prefix_sum<long long>` when totals can overflow `int`.
 - The data is fixed. Rebuild after changes, or use `fenwick_tree`.
 - `T` needs `+=` and `-`, so `prefix_sum<mint>` works.
+
+## prefix_sum_2d.hpp
+
+Rectangle sums in O(1) after an O(n * m) build. The object is a
+`std::vector<std::vector<T>>` of inclusive prefix sums: `sums[i][j]` is the sum
+of every `a[x][y]` with `x <= i` and `y <= j`.
+
+**Create**
+
+```cpp
+std::vector<std::vector<int>> a{{1, 2, 3}, {4, 5, 6}};
+prefix_sum_2d<long long> sums(a);       // Sums as long long.
+prefix_sum_2d deduced(a);               // Deduces prefix_sum_2d<int> from a.
+prefix_sum_2d<long long> listed{{1, 2, 3}, {4, 5, 6}};
+prefix_sum_2d<int> walls(n, m, [&](std::size_t i, std::size_t j) {
+    return grid[i][j] == '#';
+});                                     // n rows, m columns; cell (i, j) is f(i, j).
+```
+
+Any input range of input ranges works, for example
+`std::vector<std::array<int, 3>>` or a `std::views::transform` over rows. Every
+row must have the same length, or the constructor throws
+`std::invalid_argument`.
+
+**Operations**
+
+| Expression | Result | Time |
+|---|---|---|
+| `sums[r1, c1, r2, c2]` | Sum of `a[i][j]` over `r1 <= i <= r2` and `c1 <= j <= c2` | O(1) |
+| `sums[i, j]` | Sum of `a[x][y]` over `x <= i` and `y <= j` | O(1) |
+| `sums[i][j]` | Same as `sums[i, j]`, without range checks | O(1) |
+| `sums.back().back()` | Sum of all elements | O(1) |
+| `sums.rows()`, `sums.cols()` | Number of rows and columns | O(1) |
+
+A rectangle is written as its top-left corner `(r1, c1)` followed by its
+bottom-right corner `(r2, c2)`, both included. `r1 > r2` or `c1 > c2` throws
+`std::invalid_argument`; `r2 >= rows()` or `c2 >= cols()` throws
+`std::out_of_range`.
+
+**Example**
+
+```cpp
+prefix_sum_2d<long long> sums{{1, 2, 3},
+                              {4, 5, 6},
+                              {7, 8, 9}};
+long long block = sums[1, 1, 2, 2];   // 5 + 6 + 8 + 9 = 28
+long long row = sums[2, 0, 2, 2];     // 7 + 8 + 9 = 24
+long long corner = sums[1, 1];        // 1 + 2 + 4 + 5 = 12
+long long total = sums.back().back(); // 45
+```
+
+Most `#` cells in any `k` by `k` square of a character grid:
+
+```cpp
+std::vector<std::string> grid{"#..#", ".##.", "#.##"};
+std::size_t n = grid.size(), m = grid[0].size(), k = 2;
+prefix_sum_2d<int> walls(n, m, [&](std::size_t i, std::size_t j) {
+    return grid[i][j] == '#';
+});
+int best = 0;
+for (std::size_t i = 0; i + k <= n; ++i)
+    for (std::size_t j = 0; j + k <= m; ++j)
+        best = std::max(best, walls[i, j, i + k - 1, j + k - 1]); // best = 3
+```
+
+**Notes**
+
+- A deduced `prefix_sum_2d` uses the input's element type. Write
+  `prefix_sum_2d<long long>` when totals can overflow `int`. The function form
+  `(n, m, f)` always needs `T` written out, so a `bool` result from `f` is
+  summed as `T`.
+- Passing a `std::vector<std::string>` directly sums character codes. Use the
+  function form to turn cells into numbers, as in the example above.
+- The data is fixed. Rebuild after changes.
+- `T` needs `+=`, `+` and `-`, so `prefix_sum_2d<mint>` works.
+- Memory is `n * m` values, one `std::vector<T>` per row. A 4000 by 4000 grid
+  builds in about 20 ms, and 10^6 rectangle queries take about 30 ms.
 
 ## fenwick_tree.hpp
 
