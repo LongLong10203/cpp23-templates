@@ -55,7 +55,7 @@ clang++ -std=c++23 -g -fsanitize=address,undefined -I. main.cpp -o main
 ## disjoint_set_union.hpp
 
 Union-find with union by size and path compression. Keys are vertices `0` to
-`n - 1`, or any hashable value such as strings, pairs and tuples.
+`n - 1`, or any hashable value such as strings, pairs, tuples and `mint`.
 
 **Create**
 
@@ -553,16 +553,39 @@ mint d = mint::raw(7);          // Skips reduction; the value must be below M.
 | Expression | Result | Time |
 |---|---|---|
 | `+`, `-`, `*`, `+=`, `-=`, `*=` | Arithmetic modulo `M` | O(1) |
-| `/`, `/=` | Multiplies by the inverse | O(log M) |
+| `/`, `/=` | Multiplies by the inverse; throws `std::domain_error` if there is none | O(log M) |
 | `++`, `--`, unary `-`, `==`, `!=` | As for integers | O(1) |
 | `x.pow(e)` | `x` to the power `e`; a negative `e` uses the inverse | O(log e) |
-| `x.inv()` | Inverse of `x` | O(log M) |
+| `x.inv()` | Inverse of `x`; throws `std::domain_error` if there is none | O(log M) |
 | `x.val()` | Value in `[0, M)` as `std::uint32_t` | O(1) |
 | `static_cast<long long>(x)` | Value as another integer type | O(1) |
 | `mint::mod()` | `M` | O(1) |
-| `std::cin >> x`, `std::cout << x` | Input and output | |
+| `std::cin >> x`, `std::cout << x` | Input of any length, and output | |
+| `std::unordered_map<mint, V>`, `std::unordered_set<mint>` | Hash tables keyed by `mint` | O(1) average |
+| `x.hash()` | Hash of `x`, equal for equal values within one run | O(1) |
 
 Integers mix freely with `mint`: `a + 3`, `2 * a` and `a == 0` all work.
+
+**Avoiding overflow**
+
+`mint` reduces every result, but only after a value has been converted to
+`mint`. Arithmetic on plain integers before that point can still overflow:
+
+```cpp
+long long n = 10'000'000'000;
+mint wrong = n * n;                // 64458599: n * n overflows long long first.
+mint right = mint(n) * n;          // 731740737
+mint half = mint(n) * (n + 1) / 2; // n(n + 1) / 2 modulo M.
+```
+
+- Convert the first operand, as in `mint(n) * n`. The rest of the expression
+  then runs in `mint`.
+- Keep arithmetic in `mint` and call `val()` at the end. `a.val() * b.val()`
+  multiplies two `std::uint32_t` values, which wraps around without any error
+  or sanitizer warning. Write `(a * b).val()` instead.
+- Read large inputs straight into `mint`. `std::cin >> x` accepts integers of
+  any length, such as 10^30 or a 10^5-digit number, and reduces them while
+  reading. Reading into `long long` first fails above about 9.2 * 10^18.
 
 **Example**
 
@@ -595,9 +618,18 @@ All `modint<0>` values share one modulus.
 **Notes**
 
 - `M` must be at most 2^31. It does not have to be prime, but `/`, `inv()` and
-  negative powers need a value coprime to `M`.
-- Invalid moduli and non-invertible values are caught by `assert`, which
-  `-DNDEBUG` turns off.
+  negative powers need a value coprime to `M`. Otherwise they throw
+  `std::domain_error`, and so does dividing by zero. In a constant expression
+  the same mistake is a compile error.
+- `mint::raw(x)` with `x >= M` throws `std::out_of_range`. `set_mod(m)` with `m`
+  outside `[1, 2^31]` throws `std::invalid_argument`. Using `modint<0>` before
+  `set_mod` is caught only by `assert`.
+- `std::cin >> x` expects an optional sign followed by digits. Any other word
+  sets the stream's fail state and leaves `x` unchanged.
+- `mint` works as a key in `std::unordered_map`, `std::unordered_set` and
+  `disjoint_set_union`. The hash mixes the value with a seed taken from the
+  clock (SplitMix64), so inputs built to make hash tables slow cannot target
+  it. The hash of a value changes from run to run.
 
 ## convolution.hpp
 
