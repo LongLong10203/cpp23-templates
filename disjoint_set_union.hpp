@@ -47,7 +47,7 @@ struct disjoint_set_union {
 
     disjoint_set_union(int n) requires std::signed_integral<T>
         : comps(n), dense(n), parent(n, -1), ids(n) {
-        std::ranges::iota(ids, 0);
+        std::iota(ids.begin(), ids.end(), 0);
     }
 
     T find(const T& x) { return ids[root(index(x))]; }

@@ -675,7 +675,7 @@ number of pairs that add up to `s`.
 auto values = [](const std::vector<mint>& v) {
     return v | std::views::transform(&mint::val) | std::ranges::to<std::vector>();
 };
-std::vector<mint> c(std::from_range, convolution<998244353>(values(p), values(q)));
+auto c = convolution<998244353>(values(p), values(q)) | std::ranges::to<std::vector<mint>>();
 ```
 
 ## io.hpp

@@ -274,7 +274,7 @@ template <std::uint32_t MOD, convolution_detail::Coefficient T>
     Transform::transform(first_transform, true);
 
     first_transform.resize(result_size);
-    return std::vector<Result>(std::from_range, first_transform);
+    return std::vector<Result>(first_transform.begin(), first_transform.end());
 }
 
 #endif // CONVOLUTION_HPP
