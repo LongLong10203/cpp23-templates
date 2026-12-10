@@ -770,8 +770,7 @@ std::cout << static_cast<__int128>(a) * b << '\n'; // Exact even above 9.2 * 10^
 - Ranges cost about the same as a hand-written loop: printing 2 * 10^6
   `long long` values took about 60 ms and reading them about 85 ms, through
   string streams.
-- `__int128` is printed one digit at a time. 10^6 values take about 180 ms at
-  18 digits and 550 ms at 39 digits, so print as `long long` when the values
-  fit. Reading 10^6 values takes about 140 ms.
+- 10^6 `__int128` values take about 65 ms to print and 55 ms to read at 18
+  digits, and about 150 ms to print and 135 ms to read at 39 digits.
 - When pasting this header into a solution, put any `#define int long long`
   after it. Standard headers included after that define fail to compile.

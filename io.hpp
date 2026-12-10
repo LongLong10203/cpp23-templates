@@ -39,8 +39,9 @@ std::istream& operator>>(std::istream& is, T& x) {
 }
 
 inline std::ostream& operator<<(std::ostream& os, __uint128_t x) {
-    if (x >= 10) os << x / 10;
-    return os << char('0' + x % 10);
+    char buf[40], *p = std::end(buf);
+    do *--p = char('0' + x % 10); while (x /= 10);
+    return os << std::string_view(p, std::end(buf));
 }
 
 inline std::ostream& operator<<(std::ostream& os, __int128_t x) {
