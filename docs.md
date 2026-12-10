@@ -51,6 +51,7 @@ clang++ -std=c++23 -g -fsanitize=address,undefined -I. main.cpp -o main
 | `lazy_segment_tree.hpp` | `lazy_segment_tree<T, f>`, `lazy_segment_tree<T, f, U, apply, compose>` | Range assign with just `T` and `f`; other range updates (add, affine, ...) with `apply` and `compose`; range query |
 | `modint.hpp` | `modint<M>`, `mint` | Arithmetic modulo `M` |
 | `convolution.hpp` | `convolution` | Multiplying polynomials (FFT or NTT) |
+| `io.hpp` | `operator>>`, `operator<<` | Reading and printing containers, pairs, tuples and `__int128` |
 
 ## disjoint_set_union.hpp
 
@@ -676,3 +677,101 @@ auto values = [](const std::vector<mint>& v) {
 };
 std::vector<mint> c(std::from_range, convolution<998244353>(values(p), values(q)));
 ```
+
+## io.hpp
+
+`std::cin >>` and `std::cout <<` for ranges, pairs, tuples and `__int128`.
+Ranges include vectors, arrays, C arrays, deques, lists, sets, maps, spans and
+views, nested to any depth. Each element is read and printed with its own `>>`
+and `<<`, so containers of `mint` or of your own types work too.
+
+**Reading**
+
+A container is read at its current size, so size it first:
+
+```cpp
+int n, m;
+std::cin >> n >> m;
+std::vector<long long> a(n);
+std::vector<std::pair<int, int>> edges(m); // m lines of "u v".
+std::vector<std::string> grid(n);          // n rows of a character grid.
+std::vector<std::vector<int>> table(n, std::vector<int>(m));
+std::cin >> a >> edges >> grid >> table;
+```
+
+A view reads into part of a container, or into several containers at once:
+
+```cpp
+std::vector<int> b(n + 1), x(n), y(n);
+std::cin >> std::span(b).subspan(1); // 1-indexed: fills b[1] to b[n].
+std::cin >> std::views::zip(x, y);   // n lines of "x_i y_i".
+```
+
+**Printing**
+
+| Value | Printed as |
+|---|---|
+| `std::vector{1, 2, 3}`, `std::set{3, 1, 2}`, `std::views::iota(1, 4)` | `1 2 3` |
+| `std::pair{1, 2.5}`, `std::tuple{1, 'x', 2.5}` | `1 2.5`, `1 x 2.5` |
+| `std::vector<std::vector<int>>{{1, 2}, {3, 4}}` | `1 2\n3 4` |
+| `std::vector<std::pair<int, int>>{{1, 2}, {3, 4}}` | `1 2\n3 4` |
+| `std::map<int, int>{{1, 2}, {3, 4}}` | `1 2\n3 4` |
+| `std::vector<std::string>{"#.", ".#"}` | `#.\n.#` |
+| `std::vector<char>{'#', '.'}` | `#.` |
+| An empty range | Nothing |
+
+`\n` marks a line break. Elements are separated by a space, except that
+characters are printed back to back and elements that are themselves ranges,
+strings, pairs or tuples go on separate lines. Nothing is printed after the
+last element, so end the line yourself: `std::cout << a << '\n';`.
+
+**Example**
+
+Reading a tree and printing its adjacency lists:
+
+```cpp
+int n;
+std::cin >> n;
+std::vector<std::pair<int, int>> edges(n - 1);
+std::cin >> edges;
+std::vector<std::vector<int>> adj(n);
+for (auto [u, v] : edges) {
+    adj[u - 1].push_back(v);
+    adj[v - 1].push_back(u);
+}
+std::cout << adj << '\n'; // Line k lists the vertices adjacent to vertex k.
+```
+
+Exact products of two `long long` values:
+
+```cpp
+long long a, b;
+std::cin >> a >> b;
+std::cout << static_cast<__int128>(a) * b << '\n'; // Exact even above 9.2 * 10^18.
+```
+
+**Notes**
+
+- Built-in types, `std::string`, C strings, `std::bitset` and `std::complex`
+  keep their standard `>>` and `<<`. A type with its own operators keeps them
+  too, even if it is a range.
+- Sets and maps can be printed but not read, because their keys are `const`.
+  Read into a `std::vector` and build them from it.
+- Numbers follow the stream's format, so
+  `std::cout << std::fixed << std::setprecision(9) << v` prints every element of
+  `v` with 9 decimals.
+- `std::vector<bool>` reads `0` and `1`.
+- `__int128` and `unsigned __int128` are exact over their whole range. Reading
+  takes the next word and uses its digits, negated if the word starts with `-`,
+  so malformed input is not detected: `12a3` reads as 123.
+- Printing a view needs one that can be iterated while `const`. Views such as
+  `std::views::filter` cannot, so copy them into a container first with
+  `std::ranges::to<std::vector>()`.
+- Ranges cost about the same as a hand-written loop: printing 2 * 10^6
+  `long long` values took about 60 ms and reading them about 85 ms, through
+  string streams.
+- `__int128` is printed one digit at a time. 10^6 values take about 180 ms at
+  18 digits and 550 ms at 39 digits, so print as `long long` when the values
+  fit. Reading 10^6 values takes about 140 ms.
+- When pasting this header into a solution, put any `#define int long long`
+  after it. Standard headers included after that define fail to compile.
